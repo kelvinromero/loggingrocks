@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Logging Rocks — What if your logs could give you everything?</title>
+  <meta name="description" content="What if your logs could give you metrics, alerts, dashboards, and tracking? Explore the thesis, the hypotheses, and the proof.">
+  <meta property="og:title" content="Logging Rocks">
+  <meta property="og:description" content="What if your logs could give you metrics, alerts, dashboards, and tracking?">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://loggingrocks.com">
+  <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+  <style>
+    html { scroll-behavior: smooth; }
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    .mono { font-family: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', monospace; }
+    pre { overflow-x: auto; }
+
+    /* Dark mode contrast fixes */
+    .bg-gray-950 { background-color: #030712; }
+    .text-gray-400 { color: #b0b8c4 !important; }
+    .text-gray-300 { color: #cbd5e1 !important; }
+
+    .validation-item { opacity: 0.5; }
+    .validation-item.done { opacity: 1; }
+
+    /* Interactive demo containers */
+    .demo-container {
+      background: #0f172a;
+      border: 1px solid #1e293b;
+      border-radius: 0.75rem;
+      overflow: hidden;
+    }
+    .demo-header {
+      background: #1e293b;
+      padding: 0.5rem 1rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .demo-dot { width: 12px; height: 12px; border-radius: 50%; }
+    .demo-body { padding: 1.5rem; color: #e2e8f0; }
+
+    /* Tabs */
+    .tab-btn { transition: all 0.2s; }
+    .tab-btn.active { background: #3b82f6; color: white; }
+    .tab-content { display: none; }
+    .tab-content.active { display: block; }
+
+    /* Animations */
+    @keyframes fadeInUp {
+      from { opacity: 0; transform: translateY(20px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-in { animation: fadeInUp 0.6s ease-out; }
+
+    /* Log stream animation */
+    @keyframes scrollLogs {
+      0% { transform: translateY(0); }
+      100% { transform: translateY(-50%); }
+    }
+    .log-stream { animation: scrollLogs 20s linear infinite; }
+    .log-stream:hover { animation-play-state: paused; }
+
+    /* ===== Light mode (prefers-color-scheme) ===== */
+    @media (prefers-color-scheme: light) {
+      /* Base */
+      body {
+        background-color: #ffffff !important;
+        color: #1a202c !important;
+      }
+
+      /* Backgrounds */
+      .bg-gray-950 { background-color: #ffffff !important; }
+      .bg-gray-900 { background-color: #f7fafc !important; }
+
+      /* Demo containers */
+      .demo-container { background: #f7fafc; border-color: #e2e8f0; }
+      .demo-header { background: #edf2f7; }
+      .demo-body { color: #1a202c; }
+      .demo-body .text-white { color: #1a202c !important; }
+
+      /* Text hierarchy */
+      .text-gray-100 { color: #1a202c !important; }
+      .text-gray-300 { color: #2d3748 !important; }
+      .text-gray-400 { color: #4a5568 !important; }
+
+      /* Accent text — darker variants for light backgrounds */
+      .text-green-400 { color: #2f855a !important; }
+      .text-blue-400 { color: #2b6cb0 !important; }
+      .text-yellow-400 { color: #b7791f !important; }
+      .text-purple-400 { color: #6b46c1 !important; }
+      .text-pink-400 { color: #b83280 !important; }
+      .text-red-400 { color: #c53030 !important; }
+
+      /* Code accent text */
+      .text-green-300 { color: #276749 !important; }
+      .text-blue-300 { color: #2c5282 !important; }
+      .text-purple-300 { color: #553c9a !important; }
+      .text-pink-300 { color: #97266d !important; }
+      .text-yellow-300 { color: #975a16 !important; }
+
+      /* Borders */
+      .border-gray-800 { border-color: #e2e8f0 !important; }
+      .border-gray-700 { border-color: #e2e8f0 !important; }
+      .border-gray-600 { border-color: #cbd5e0 !important; }
+      .border-red-900 { border-color: #feb2b2 !important; }
+      .border-green-900 { border-color: #9ae6b4 !important; }
+
+      /* Buttons & interactive */
+      .bg-gray-700 { background-color: #e2e8f0 !important; color: #1a202c !important; }
+      .hover\:bg-gray-600:hover { background-color: #cbd5e0 !important; }
+      .hover\:text-white:hover { color: #1a202c !important; }
+      .tab-btn.active { background: #2b6cb0; color: #ffffff !important; }
+
+      /* Validation checkboxes */
+      .validation-item { opacity: 0.6; }
+      .validation-item.done { opacity: 1; }
+
+      /* Footer */
+      footer a { color: #4a5568 !important; }
+      footer a:hover { color: #1a202c !important; }
+    }
+  </style>
+</head>
+<body class="bg-gray-950 text-gray-100">
+
+  <!-- ==================== HERO ==================== -->
+  <section id="hero" class="min-h-screen flex flex-col justify-center items-center text-center px-6">
+    <div class="max-w-3xl animate-in">
+      <p class="text-sm font-mono text-gray-400 mb-6 tracking-wider">🔨 BUILDING IN PUBLIC</p>
+      <h1 class="text-5xl md:text-7xl font-bold mb-6 leading-tight">
+        What if your <span class="text-green-400">logs</span> could give you
+        <span class="text-blue-400">metrics</span>,
+        <span class="text-yellow-400">alerts</span>,
+        <span class="text-purple-400">dashboards</span>, and
+        <span class="text-pink-400">tracking</span>?
+      </h1>
+      <p class="text-xl md:text-2xl text-gray-300 mb-4 max-w-2xl mx-auto">
+        I'm testing this thesis — one hypothesis at a time, in the open.
+      </p>
+      <p class="text-lg text-gray-300 mb-12">
+        Every experiment, every result, every failure — documented here as it happens.
+      </p>
+      <a href="#h1" class="inline-block text-gray-400 hover:text-white transition">
+        <span class="block text-sm mb-2">See the progress</span>
+        <svg class="w-6 h-6 mx-auto animate-bounce" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 14l-7 7m0 0l-7-7m7 7V3"></path>
+        </svg>
+      </a>
+    </div>
+  </section>
+
+  <!-- ==================== THESIS CONTEXT ==================== -->
+  <section class="py-20 px-6 border-t border-gray-800">
+    <div class="max-w-3xl mx-auto">
+      <h2 class="text-3xl font-bold mb-8">The Thesis</h2>
+      <div class="space-y-4 text-lg text-gray-300 leading-relaxed">
+        <p>Observability has three pillars: <strong>logs</strong>, <strong>metrics</strong>, and <strong>traces</strong>. Most teams invest heavily in metrics and traces — buying expensive vendor solutions — while their logs sit underutilized.</p>
+        <p>But logs are the one signal <em>every</em> application already produces. What if, by structuring them properly, you could derive metrics, power alerts, build dashboards, and even track product usage — all from the data you already have?</p>
+        <p class="text-gray-400 border-l-4 border-gray-700 pl-4 italic">
+          This doesn't mean logs replace metrics, traces, or user tracking. They don't.
+          But for many teams — especially those starting out or looking to reduce costs — structured logs can be a powerful foundation that gets you 80% of the way there.
+        </p>
+      </div>
+
+      <!-- Overall progress -->
+      <div class="mt-12 bg-gray-900 rounded-lg p-6 border border-gray-800">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-lg font-semibold">Overall Progress</h3>
+          <span class="text-sm font-mono text-green-400" id="overall-progress-pct">0 / 20 tasks</span>
+        </div>
+        <div class="w-full bg-gray-700 rounded-full h-3 mb-4">
+          <div class="bg-green-500 h-3 rounded-full transition-all" id="overall-progress-bar" style="width: 0%"></div>
+        </div>
+        <p class="text-sm text-gray-400">I'm validating 5 hypotheses through hands-on experiments. Each one has a checklist of tasks I need to complete before I can say it works (or doesn't).</p>
+      </div>
+
+      <div class="mt-8">
+        <h3 class="text-xl font-semibold mb-4 text-gray-400">Validation Approach</h3>
+        <p class="text-gray-300 mb-4">Each hypothesis below is being validated through proof-of-concept experiments:</p>
+        <ol class="list-decimal list-inside space-y-2 text-gray-300">
+          <li>Build a sample Go microservices app emitting canonical wide events</li>
+          <li>Deploy Grafana + Loki locally (docker-compose)</li>
+          <li>Implement the log-derived capability for each hypothesis</li>
+          <li>Compare against the traditional approach</li>
+          <li>Document what worked, what didn't, and the limitations</li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== H1: LOG-DERIVED METRICS ==================== -->
+  <section id="h1" class="py-20 px-6 border-t border-gray-800">
+    <div class="max-w-4xl mx-auto">
+      <span class="text-sm font-mono text-green-400 mb-2 block">Hypothesis 1</span>
+      <h2 class="text-3xl md:text-4xl font-bold mb-4">Structured logs can replace basic metrics collection</h2>
+      <p class="text-lg text-gray-300 mb-8 max-w-3xl">
+        By emitting canonical wide events with numeric fields (duration_ms, status_code, queue_depth), you can aggregate them into the same metrics that Prometheus scraping provides — without a separate instrumentation layer.
+      </p>
+
+      <!-- Interactive Demo: Side-by-side comparison -->
+      <div class="demo-container mb-8">
+        <div class="demo-header">
+          <div class="demo-dot bg-red-500"></div>
+          <div class="demo-dot bg-yellow-500"></div>
+          <div class="demo-dot bg-green-500"></div>
+          <span class="text-sm text-gray-400 ml-2">Metrics: Traditional vs. Log-Derived</span>
+        </div>
+        <div class="demo-body">
+          <div class="flex gap-2 mb-4">
+            <button class="tab-btn active px-4 py-1 rounded text-sm" data-tab="h1-prometheus" data-group="h1">Prometheus (traditional)</button>
+            <button class="tab-btn px-4 py-1 rounded text-sm bg-gray-700" data-tab="h1-logql" data-group="h1">LogQL (log-derived)</button>
+          </div>
+
+          <div id="h1-prometheus" class="tab-content active">
+            <p class="text-sm text-gray-400 mb-3">① Instrument your code with a Prometheus counter:</p>
+            <pre class="bg-gray-900 rounded p-4 text-sm mono mb-3"><code class="text-green-300">// You must add this to every endpoint
+var httpRequestsTotal = prometheus.NewCounterVec(
+    prometheus.CounterOpts{
+        Name: "http_requests_total",
+    },
+    []string{"method", "path", "status"},
+)
+
+func handler(w http.ResponseWriter, r *http.Request) {
+    // ... handle request ...
+    httpRequestsTotal.WithLabelValues(r.Method, r.URL.Path, "200").Inc()
+}</code></pre>
+            <p class="text-sm text-gray-400 mb-3">② Query with PromQL:</p>
+            <pre class="bg-gray-900 rounded p-4 text-sm mono"><code class="text-blue-300">rate(http_requests_total{status=~"5.."}[5m])
+/ rate(http_requests_total[5m])</code></pre>
+          </div>
+
+          <div id="h1-logql" class="tab-content">
+            <p class="text-sm text-gray-400 mb-3">① Your canonical log already has the data:</p>
+            <pre class="bg-gray-900 rounded p-4 text-sm mono mb-3"><code class="text-green-300">// Your existing wide event — no extra instrumentation
+logger.Info("request_completed",
+    "method", r.Method,
+    "path", r.URL.Path,
+    "status_code", 200,
+    "duration_ms", 142,
+)</code></pre>
+            <p class="text-sm text-gray-400 mb-3">② Query with LogQL — same result:</p>
+            <pre class="bg-gray-900 rounded p-4 text-sm mono"><code class="text-blue-300">sum(count_over_time({service="api"} | json | status_code >= 500 [5m]))
+/ sum(count_over_time({service="api"} | json [5m]))</code></pre>
+          </div>
+
+          <div class="mt-4 p-3 bg-gray-900 rounded border border-gray-700">
+            <div class="flex items-center gap-2 mb-2">
+              <div class="w-full bg-gray-700 rounded-full h-3">
+                <div class="bg-green-500 h-3 rounded-full" style="width: 65%"></div>
+              </div>
+              <span class="text-sm text-gray-400 whitespace-nowrap">Error Rate: 0.3%</span>
+            </div>
+            <p class="text-xs text-gray-400">Same metric, same result — different source.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Validation Checklist -->
+      <div class="bg-gray-900 rounded-lg p-6 border border-gray-800">
+        <h4 class="text-sm font-semibold text-gray-400 mb-3 uppercase tracking-wider">Validation Status</h4>
+        <ul class="space-y-2">
+          <li class="validation-item flex items-center gap-2"><span class="w-5 h-5 border border-gray-600 rounded flex items-center justify-center text-xs">⬜</span><span class="text-gray-300">Set up sample app with Prometheus metrics AND canonical logs</span></li>
+          <li class="validation-item flex items-center gap-2"><span class="w-5 h-5 border border-gray-600 rounded flex items-center justify-center text-xs">⬜</span><span class="text-gray-300">Build equivalent dashboards from both sources</span></li>
+          <li class="validation-item flex items-center gap-2"><span class="w-5 h-5 border border-gray-600 rounded flex items-center justify-center text-xs">⬜</span><span class="text-gray-300">Compare accuracy, latency, and cost</span></li>
+          <li class="validation-item flex items-center gap-2"><span class="w-5 h-5 border border-gray-600 rounded flex items-center justify-center text-xs">⬜</span><span class="text-gray-300">Document limitations (high-frequency counters, real-time precision)</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== H2: LOG-DERIVED ALERTS ==================== -->
+  <section id="h2" class="py-20 px-6 border-t border-gray-800">
+    <div class="max-w-4xl mx-auto">
+      <span class="text-sm font-mono text-yellow-400 mb-2 block">Hypothesis 2</span>
+      <h2 class="text-3xl md:text-4xl font-bold mb-4">Log-based alert rules can detect the same conditions as metric-based alerts</h2>
+      <p class="text-lg text-gray-300 mb-8 max-w-3xl">
+        Alert rules built on LogQL queries can detect error rate spikes, latency degradation, and availability drops — the same conditions you'd alert on with PromQL, but sourced from your existing logs.
+      </p>
+
+      <!-- Interactive Demo: Alert rule builder -->
+      <div class="demo-container mb-8">
+        <div class="demo-header">
+          <div class="demo-dot bg-red-500"></div>
+          <div class="demo-dot bg-yellow-500"></div>
+          <div class="demo-dot bg-green-500"></div>
+          <span class="text-sm text-gray-400 ml-2">Alert Rule Builder</span>
+        </div>
+        <div class="demo-body">
+          <p class="text-sm text-gray-400 mb-4">Select a condition to see both alert rule formats:</p>
+          <div class="flex flex-wrap gap-2 mb-6">
+            <button class="alert-btn px-3 py-2 rounded text-sm bg-gray-700 hover:bg-yellow-600 transition" data-alert="error-rate">Error Rate &gt; 5%</button>
+            <button class="alert-btn px-3 py-2 rounded text-sm bg-gray-700 hover:bg-yellow-600 transition" data-alert="latency">P99 Latency &gt; 2s</button>
+            <button class="alert-btn px-3 py-2 rounded text-sm bg-gray-700 hover:bg-yellow-600 transition" data-alert="availability">Availability &lt; 99.9%</button>
+          </div>
+
+          <div id="alert-display" class="space-y-4">
+            <div class="text-center text-gray-400 py-8">← Select a condition above</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-gray-900 rounded-lg p-6 border border-gray-800">
+        <h4 class="text-sm font-semibold text-gray-400 mb-3 uppercase tracking-wider">Validation Status</h4>
+        <ul class="space-y-2">
+          <li class="validation-item flex items-center gap-2"><span class="w-5 h-5 border border-gray-600 rounded flex items-center justify-center text-xs">⬜</span><span class="text-gray-300">Define 5 common alert rules in both PromQL and LogQL</span></li>
+          <li class="validation-item flex items-center gap-2"><span class="w-5 h-5 border border-gray-600 rounded flex items-center justify-center text-xs">⬜</span><span class="text-gray-300">Run against same traffic for 24h</span></li>
+          <li class="validation-item flex items-center gap-2"><span class="w-5 h-5 border border-gray-600 rounded flex items-center justify-center text-xs">⬜</span><span class="text-gray-300">Compare: false positives, detection latency, missed alerts</span></li>
+          <li class="validation-item flex items-center gap-2"><span class="w-5 h-5 border border-gray-600 rounded flex items-center justify-center text-xs">⬜</span><span class="text-gray-300">Document when log-based alerts fall short</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== H3: LOG-BASED REQUEST CORRELATION ==================== -->
+  <section id="h3" class="py-20 px-6 border-t border-gray-800">
+    <div class="max-w-4xl mx-auto">
+      <span class="text-sm font-mono text-purple-400 mb-2 block">Hypothesis 3</span>
+      <h2 class="text-3xl md:text-4xl font-bold mb-4">Logs with trace_id propagation can approximate distributed traces</h2>
+      <p class="text-lg text-gray-300 mb-8 max-w-3xl">
+        With a trace_id propagated across services and attached to every canonical log event, you can reconstruct the request flow — not a full trace with spans and timing waterfalls, but enough to answer <em>"what happened to this request across my system?"</em>
+      </p>
+
+      <!-- Interactive Demo: Request flow visualizer -->
+      <div class="demo-container mb-8">
+        <div class="demo-header">
+          <div class="demo-dot bg-red-500"></div>
+          <div class="demo-dot bg-yellow-500"></div>
+          <div class="demo-dot bg-green-500"></div>
+          <span class="text-sm text-gray-400 ml-2">Request Flow: trace_id correlation</span>
+        </div>
+        <div class="demo-body">
+          <div class="flex items-center justify-between mb-6 flex-wrap gap-4">
+            <div class="flex items-center gap-2">
+              <span class="mono text-xs text-gray-400">trace_id:</span>
+              <span class="mono text-sm text-purple-300" id="trace-id-display">abc-123-def-456</span>
+            </div>
+            <button id="trace-btn" class="px-4 py-2 bg-purple-600 hover:bg-purple-500 rounded text-sm transition">Trace Request →</button>
+          </div>
+
+          <!-- Service flow -->
+          <div class="space-y-3" id="trace-flow">
+            <div class="trace-step opacity-30 transition-opacity duration-500 flex items-center gap-3">
+              <div class="w-28 text-right text-sm text-blue-300 font-semibold">API Gateway</div>
+              <div class="flex-1 bg-gray-900 rounded p-3">
+                <code class="text-xs mono text-gray-400">{"service":"api-gateway","trace_id":"abc-123-def-456","method":"POST","path":"/checkout","status":200,"duration_ms":1247}</code>
+              </div>
+            </div>
+            <div class="trace-step opacity-30 transition-opacity duration-500 flex items-center gap-3">
+              <div class="w-28 text-right text-sm text-green-300 font-semibold">Auth Service</div>
+              <div class="flex-1 bg-gray-900 rounded p-3">
+                <code class="text-xs mono text-gray-400">{"service":"auth","trace_id":"abc-123-def-456","action":"validate_token","user_id":"user_789","duration_ms":23}</code>
+              </div>
+            </div>
+            <div class="trace-step opacity-30 transition-opacity duration-500 flex items-center gap-3">
+              <div class="w-28 text-right text-sm text-yellow-300 font-semibold">Payment Svc</div>
+              <div class="flex-1 bg-gray-900 rounded p-3">
+                <code class="text-xs mono text-gray-400">{"service":"payment","trace_id":"abc-123-def-456","action":"charge","amount_cents":4999,"provider":"stripe","duration_ms":1089}</code>
+              </div>
+            </div>
+            <div class="trace-step opacity-30 transition-opacity duration-500 flex items-center gap-3">
+              <div class="w-28 text-right text-sm text-pink-300 font-semibold">Notification</div>
+              <div class="flex-1 bg-gray-900 rounded p-3">
+                <code class="text-xs mono text-gray-400">{"service":"notification","trace_id":"abc-123-def-456","action":"send_email","template":"order_confirmation","duration_ms":45}</code>
+              </div>
+            </div>
+          </div>
+
+          <div class="mt-6 p-3 bg-gray-900 rounded border border-gray-700">
+            <p class="text-xs text-gray-400"><strong>What you get:</strong> Full request flow across services, correlated by trace_id. Enough to debug most issues.</p>
+            <p class="text-xs text-gray-400 mt-1"><strong>What you miss:</strong> Span parent-child relationships, precise timing waterfalls, async gap detection. For those, use Jaeger/Tempo.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-gray-900 rounded-lg p-6 border border-gray-800">
+        <h4 class="text-sm font-semibold text-gray-400 mb-3 uppercase tracking-wider">Validation Status</h4>
+        <ul class="space-y-2">
+          <li class="validation-item flex items-center gap-2"><span class="w-5 h-5 border border-gray-600 rounded flex items-center justify-center text-xs">⬜</span><span class="text-gray-300">Implement trace_id propagation (HTTP headers, Kafka headers) in sample app</span></li>
+          <li class="validation-item flex items-center gap-2"><span class="w-5 h-5 border border-gray-600 rounded flex items-center justify-center text-xs">⬜</span><span class="text-gray-300">Query Loki by trace_id to reconstruct request flow</span></li>
+          <li class="validation-item flex items-center gap-2"><span class="w-5 h-5 border border-gray-600 rounded flex items-center justify-center text-xs">⬜</span><span class="text-gray-300">Compare with Jaeger trace for the same request</span></li>
+          <li class="validation-item flex items-center gap-2"><span class="w-5 h-5 border border-gray-600 rounded flex items-center justify-center text-xs">⬜</span><span class="text-gray-300">Document what's lost (span timing, parent-child, async gaps)</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== H4: LOG-BASED PRODUCT TRACKING ==================== -->
+  <section id="h4" class="py-20 px-6 border-t border-gray-800">
+    <div class="max-w-4xl mx-auto">
+      <span class="text-sm font-mono text-pink-400 mb-2 block">Hypothesis 4</span>
+      <h2 class="text-3xl md:text-4xl font-bold mb-4">Logs enriched with business context can provide basic product analytics</h2>
+      <p class="text-lg text-gray-300 mb-8 max-w-3xl">
+        By adding bounded_context, feature, and session_feature_id to your canonical logs, you can answer product questions: which features are used, where users drop off, and what the conversion rate is — without Amplitude or Mixpanel.
+      </p>
+
+      <!-- Interactive Demo: Funnel from logs -->
+      <div class="demo-container mb-8">
+        <div class="demo-header">
+          <div class="demo-dot bg-red-500"></div>
+          <div class="demo-dot bg-yellow-500"></div>
+          <div class="demo-dot bg-green-500"></div>
+          <span class="text-sm text-gray-400 ml-2">Checkout Funnel — derived from logs</span>
+        </div>
+        <div class="demo-body">
+          <p class="text-sm text-gray-400 mb-4">Each step is a LogQL query filtering by <code class="text-pink-300">feature="checkout"</code> and <code class="text-pink-300">session_feature_id</code>:</p>
+
+          <div class="space-y-3" id="funnel-display">
+            <div class="funnel-step">
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-sm">Add to Cart</span>
+                <span class="text-sm text-gray-400">10,000 users</span>
+              </div>
+              <div class="w-full bg-gray-700 rounded-full h-4"><div class="bg-pink-500 h-4 rounded-full" style="width:100%"></div></div>
+            </div>
+            <div class="funnel-step">
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-sm">Enter Address</span>
+                <span class="text-sm text-gray-400">7,200 users <span class="text-pink-400">(72%)</span></span>
+              </div>
+              <div class="w-full bg-gray-700 rounded-full h-4"><div class="bg-pink-500 h-4 rounded-full" style="width:72%"></div></div>
+            </div>
+            <div class="funnel-step">
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-sm">Enter Payment</span>
+                <span class="text-sm text-gray-400">5,400 users <span class="text-pink-400">(54%)</span></span>
+              </div>
+              <div class="w-full bg-gray-700 rounded-full h-4"><div class="bg-pink-500 h-4 rounded-full" style="width:54%"></div></div>
+            </div>
+            <div class="funnel-step">
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-sm">Confirm Order</span>
+                <span class="text-sm text-gray-400">4,100 users <span class="text-pink-400">(41%)</span></span>
+              </div>
+              <div class="w-full bg-gray-700 rounded-full h-4"><div class="bg-pink-500 h-4 rounded-full" style="width:41%"></div></div>
+            </div>
+          </div>
+
+          <div class="mt-4 p-3 bg-gray-900 rounded border border-gray-700 text-xs text-gray-400">
+            <strong>LogQL behind this:</strong>
+            <code class="block mt-1 text-pink-300 mono">count(count_over_time({service=~".+"} | json | feature="checkout" | step="confirm_order" [24h]) by (session_feature_id))</code>
+          </div>
+
+          <div class="mt-3 p-3 bg-gray-900 rounded border border-gray-700">
+            <p class="text-xs text-gray-400"><strong>What you get:</strong> Feature adoption, conversion funnels, drop-off analysis — from your existing logs.</p>
+            <p class="text-xs text-gray-400 mt-1"><strong>What you miss:</strong> Cohort analysis, A/B test results, behavioral segmentation, retroactive queries on non-logged dimensions.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-gray-900 rounded-lg p-6 border border-gray-800">
+        <h4 class="text-sm font-semibold text-gray-400 mb-3 uppercase tracking-wider">Validation Status</h4>
+        <ul class="space-y-2">
+          <li class="validation-item flex items-center gap-2"><span class="w-5 h-5 border border-gray-600 rounded flex items-center justify-center text-xs">⬜</span><span class="text-gray-300">Enrich sample app logs with bounded_context, feature, session_feature_id</span></li>
+          <li class="validation-item flex items-center gap-2"><span class="w-5 h-5 border border-gray-600 rounded flex items-center justify-center text-xs">⬜</span><span class="text-gray-300">Build Grafana dashboard showing feature adoption and funnel conversion</span></li>
+          <li class="validation-item flex items-center gap-2"><span class="w-5 h-5 border border-gray-600 rounded flex items-center justify-center text-xs">⬜</span><span class="text-gray-300">Compare with what Amplitude/Mixpanel would give for the same data</span></li>
+          <li class="validation-item flex items-center gap-2"><span class="w-5 h-5 border border-gray-600 rounded flex items-center justify-center text-xs">⬜</span><span class="text-gray-300">Document limitations (no retroactive analysis, no segmentation, sampling tradeoffs)</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== H5: COST REDUCTION ==================== -->
+  <section id="h5" class="py-20 px-6 border-t border-gray-800">
+    <div class="max-w-4xl mx-auto">
+      <span class="text-sm font-mono text-blue-400 mb-2 block">Hypothesis 5</span>
+      <h2 class="text-3xl md:text-4xl font-bold mb-4">A log-first observability stack costs significantly less than commercial alternatives</h2>
+      <p class="text-lg text-gray-300 mb-8 max-w-3xl">
+        Using Grafana + Loki + canonical wide events, you can achieve 80% of the observability value at 10-20% of the cost of commercial vendors like Datadog or New Relic.
+      </p>
+
+      <!-- Interactive Demo: Cost calculator -->
+      <div class="demo-container mb-8">
+        <div class="demo-header">
+          <div class="demo-dot bg-red-500"></div>
+          <div class="demo-dot bg-yellow-500"></div>
+          <div class="demo-dot bg-green-500"></div>
+          <span class="text-sm text-gray-400 ml-2">Cost Calculator</span>
+        </div>
+        <div class="demo-body">
+          <div class="space-y-6 mb-8">
+            <div>
+              <label class="text-sm text-gray-400 block mb-2">Requests per second: <span id="rps-value" class="text-white font-semibold">1,000</span></label>
+              <input type="range" id="rps-slider" min="100" max="50000" value="1000" step="100" class="w-full">
+            </div>
+            <div>
+              <label class="text-sm text-gray-400 block mb-2">Fields per event: <span id="fields-value" class="text-white font-semibold">30</span></label>
+              <input type="range" id="fields-slider" min="10" max="100" value="30" step="5" class="w-full">
+            </div>
+            <div>
+              <label class="text-sm text-gray-400 block mb-2">Retention: <span id="retention-value" class="text-white font-semibold">30</span> days</label>
+              <input type="range" id="retention-slider" min="7" max="90" value="30" step="1" class="w-full">
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="bg-gray-900 rounded-lg p-4 border border-red-900">
+              <h5 class="text-sm font-semibold text-red-400 mb-2">Commercial Vendor (est.)</h5>
+              <p class="text-3xl font-bold text-red-400" id="cost-vendor">$4,500</p>
+              <p class="text-xs text-gray-400 mt-1">/month (Datadog-tier pricing)</p>
+            </div>
+            <div class="bg-gray-900 rounded-lg p-4 border border-green-900">
+              <h5 class="text-sm font-semibold text-green-400 mb-2">Grafana OSS Stack (est.)</h5>
+              <p class="text-3xl font-bold text-green-400" id="cost-oss">$450</p>
+              <p class="text-xs text-gray-400 mt-1">/month (infra only, self-hosted)</p>
+            </div>
+          </div>
+
+          <div class="mt-4 text-center">
+            <p class="text-lg">Estimated savings: <span class="text-green-400 font-bold" id="cost-savings">$4,050/mo</span></p>
+            <p class="text-sm text-gray-400" id="cost-note">That's approximately <span id="cost-engineers">0.5</span> engineer-months per year.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-gray-900 rounded-lg p-6 border border-gray-800">
+        <h4 class="text-sm font-semibold text-gray-400 mb-3 uppercase tracking-wider">Validation Status</h4>
+        <ul class="space-y-2">
+          <li class="validation-item flex items-center gap-2"><span class="w-5 h-5 border border-gray-600 rounded flex items-center justify-center text-xs">⬜</span><span class="text-gray-300">Research public pricing for Datadog, New Relic, Splunk log ingestion</span></li>
+          <li class="validation-item flex items-center gap-2"><span class="w-5 h-5 border border-gray-600 rounded flex items-center justify-center text-xs">⬜</span><span class="text-gray-300">Estimate Loki + Grafana Cloud free tier vs. self-hosted infra costs</span></li>
+          <li class="validation-item flex items-center gap-2"><span class="w-5 h-5 border border-gray-600 rounded flex items-center justify-center text-xs">⬜</span><span class="text-gray-300">Run sample workload and measure actual storage/compute costs</span></li>
+          <li class="validation-item flex items-center gap-2"><span class="w-5 h-5 border border-gray-600 rounded flex items-center justify-center text-xs">⬜</span><span class="text-gray-300">Document the operational cost tradeoff (you need someone to run the infra)</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== THE STACK ==================== -->
+  <section id="stack" class="py-20 px-6 border-t border-gray-800">
+    <div class="max-w-4xl mx-auto">
+      <h2 class="text-3xl font-bold mb-4">The Stack</h2>
+      <p class="text-lg text-gray-300 mb-8">The open-source stack that makes all of this work. Every component is free.</p>
+
+      <div class="demo-container">
+        <div class="demo-header">
+          <div class="demo-dot bg-red-500"></div>
+          <div class="demo-dot bg-yellow-500"></div>
+          <div class="demo-dot bg-green-500"></div>
+          <span class="text-sm text-gray-400 ml-2">Architecture</span>
+        </div>
+        <div class="demo-body">
+          <pre class="text-sm mono leading-relaxed"><code class="text-gray-300">
+<span class="text-green-400">Your App</span>                      <span class="text-blue-400">Pipeline</span>                       <span class="text-yellow-400">Storage</span>                <span class="text-purple-400">Visualization</span>
+┌─────────────┐            ┌──────────────────┐          ┌──────────────┐       ┌──────────────────┐
+│  Canonical   │   JSON     │  OpenTelemetry   │  push    │   Grafana    │       │     Grafana      │
+│  Wide Events │───────────→│  Collector       │─────────→│   Loki       │──────→│  ┌ Dashboards    │
+│  (structured │            │                  │          │              │       │  ├ Alerts        │
+│   logs)      │            │  - enrichment    │          │  - storage   │       │  └ SLOs          │
+└─────────────┘            │  - sampling      │          │  - indexing  │       └──────────────────┘
+                            │  - routing       │          │  - LogQL     │
+                            └────────┬─────────┘          └──────────────┘
+                                     │
+                                     │ derive metrics
+                                     ▼
+                            ┌──────────────────┐
+                            │   Prometheus     │
+                            │  (recording      │
+                            │   rules from     │
+                            │   log queries)   │
+                            └──────────────────┘
+          </code></pre>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mt-8">
+        <div class="bg-gray-900 rounded-lg p-4 border border-gray-800 text-center">
+          <p class="text-green-400 font-semibold mb-1">Your App</p>
+          <p class="text-xs text-gray-400">Emits canonical wide events (any language)</p>
+        </div>
+        <div class="bg-gray-900 rounded-lg p-4 border border-gray-800 text-center">
+          <p class="text-blue-400 font-semibold mb-1">OTel Collector</p>
+          <p class="text-xs text-gray-400">Routes, samples, enriches telemetry</p>
+        </div>
+        <div class="bg-gray-900 rounded-lg p-4 border border-gray-800 text-center">
+          <p class="text-yellow-400 font-semibold mb-1">Grafana Loki</p>
+          <p class="text-xs text-gray-400">Stores & queries structured logs</p>
+        </div>
+        <div class="bg-gray-900 rounded-lg p-4 border border-gray-800 text-center">
+          <p class="text-purple-400 font-semibold mb-1">Grafana</p>
+          <p class="text-xs text-gray-400">Dashboards, alerts, SLOs</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== BUILD LOG ==================== -->
+  <section id="log" class="py-20 px-6 border-t border-gray-800">
+    <div class="max-w-3xl mx-auto">
+      <h2 class="text-3xl font-bold mb-2">Build Log</h2>
+      <p class="text-gray-400 mb-8">What's happening, as it happens.</p>
+
+      <div class="space-y-6">
+        <div class="flex gap-4">
+          <div class="flex flex-col items-center">
+            <div class="w-3 h-3 bg-green-400 rounded-full mt-1"></div>
+            <div class="w-0.5 flex-1 bg-gray-700"></div>
+          </div>
+          <div class="pb-6">
+            <p class="text-sm text-gray-400 font-mono mb-1">2026-02-28</p>
+            <p class="text-gray-300"><strong>Site launched.</strong> Published the thesis, 5 hypotheses with interactive demos, and validation checklists. Everything is a placeholder until I start running experiments — but the structure is here. Building in public starts now.</p>
+          </div>
+        </div>
+        <div class="flex gap-4">
+          <div class="flex flex-col items-center">
+            <div class="w-3 h-3 bg-blue-400 rounded-full mt-1"></div>
+            <div class="w-0.5 flex-1 bg-gray-700"></div>
+          </div>
+          <div class="pb-6">
+            <p class="text-sm text-gray-400 font-mono mb-1">2026-02-22</p>
+            <p class="text-gray-300"><strong>Blog series completed.</strong> Published 4 articles on canonical logs, distributed tracing, engineering metrics, and business metrics from logs. These form the theoretical foundation — now I need to prove it works.</p>
+          </div>
+        </div>
+        <div class="flex gap-4">
+          <div class="flex flex-col items-center">
+            <div class="w-3 h-3 bg-gray-600 rounded-full mt-1"></div>
+          </div>
+          <div>
+            <p class="text-sm text-gray-400 font-mono mb-1">2026-02-01</p>
+            <p class="text-gray-300"><strong>Started writing.</strong> First article on canonical log lines as the foundation of observability. The idea has been brewing for months — finally putting it down.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== CTA ==================== -->
+  <section id="cta" class="py-20 px-6 border-t border-gray-800">
+    <div class="max-w-3xl mx-auto text-center">
+      <h2 class="text-4xl font-bold mb-4">Follow the journey.</h2>
+      <p class="text-lg text-gray-300 mb-12">This is an ongoing experiment being built in the open. I'll share what works, what doesn't, and everything I learn along the way.</p>
+
+      <div class="flex flex-col md:flex-row gap-4 justify-center">
+        <a href="https://kelvinromero.github.io" class="px-8 py-4 bg-green-600 hover:bg-green-500 rounded-lg text-lg font-semibold transition">
+          📖 Read the Articles
+        </a>
+        <a href="https://github.com/kelvinromero" class="px-8 py-4 bg-gray-700 hover:bg-gray-600 rounded-lg text-lg font-semibold transition">
+          ⭐ Follow on GitHub
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== FOOTER ==================== -->
+  <footer class="py-8 px-6 border-t border-gray-800 text-center text-sm text-gray-400">
+    <p>Built in public by <a href="https://github.com/kelvinromero" class="text-gray-400 hover:text-white">Kelvin Romero</a> — Staff Engineer exploring what's possible with structured logs.</p>
+    <p class="mt-1">Inspired by <a href="https://loggingsucks.com" class="text-gray-400 hover:text-white">loggingsucks.com</a>. Because logging doesn't suck — it rocks.</p>
+  </footer>
+
+  <!-- ==================== JAVASCRIPT ==================== -->
+  <script>
+    // Tab switching
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const group = btn.dataset.group;
+        const target = btn.dataset.tab;
+        document.querySelectorAll(`.tab-btn[data-group="${group}"]`).forEach(b => {
+          b.classList.remove('active');
+          b.classList.add('bg-gray-700');
+        });
+        btn.classList.add('active');
+        btn.classList.remove('bg-gray-700');
+        const parent = btn.closest('.demo-body');
+        parent.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+        document.getElementById(target).classList.add('active');
+      });
+    });
+
+    // Alert rule builder
+    const alertData = {
+      'error-rate': {
+        promql: 'ALERT HighErrorRate\n  IF rate(http_requests_total{status=~"5.."}[5m])\n     / rate(http_requests_total[5m]) > 0.05\n  FOR 5m\n  LABELS { severity = "critical" }',
+        logql: 'ALERT HighErrorRate\n  IF sum(count_over_time({service=~".+"}\n     | json | status_code >= 500 [5m]))\n     / sum(count_over_time({service=~".+"} | json [5m])) > 0.05\n  FOR 5m\n  LABELS { severity = "critical" }'
+      },
+      'latency': {
+        promql: 'ALERT HighLatency\n  IF histogram_quantile(0.99,\n     rate(http_request_duration_seconds_bucket[5m]))\n     > 2.0\n  FOR 5m\n  LABELS { severity = "warning" }',
+        logql: 'ALERT HighLatency\n  IF quantile_over_time(0.99,\n     {service=~".+"} | json\n     | unwrap duration_ms [5m]) > 2000\n  FOR 5m\n  LABELS { severity = "warning" }'
+      },
+      'availability': {
+        promql: 'ALERT LowAvailability\n  IF 1 - (sum(rate(http_requests_total{status=~"5.."}[1h]))\n     / sum(rate(http_requests_total[1h]))) < 0.999\n  FOR 10m\n  LABELS { severity = "critical" }',
+        logql: 'ALERT LowAvailability\n  IF 1 - (sum(count_over_time({service=~".+"}\n     | json | status_code >= 500 [1h]))\n     / sum(count_over_time({service=~".+"} | json [1h]))) < 0.999\n  FOR 10m\n  LABELS { severity = "critical" }'
+      }
+    };
+
+    document.querySelectorAll('.alert-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.alert;
+        const data = alertData[key];
+        document.querySelectorAll('.alert-btn').forEach(b => b.classList.remove('bg-yellow-600'));
+        btn.classList.add('bg-yellow-600');
+        document.getElementById('alert-display').innerHTML = `
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <p class="text-sm text-gray-400 mb-2">PromQL (traditional):</p>
+              <pre class="bg-gray-900 rounded p-3 text-xs mono text-blue-300">${data.promql}</pre>
+            </div>
+            <div>
+              <p class="text-sm text-gray-400 mb-2">LogQL (log-derived):</p>
+              <pre class="bg-gray-900 rounded p-3 text-xs mono text-green-300">${data.logql}</pre>
+            </div>
+          </div>
+          <p class="text-xs text-gray-400 mt-3">Same condition, same threshold, same alert — different data source.</p>
+        `;
+      });
+    });
+
+    // Trace flow animation
+    document.getElementById('trace-btn').addEventListener('click', () => {
+      const steps = document.querySelectorAll('.trace-step');
+      steps.forEach(s => s.classList.add('opacity-30'));
+      steps.forEach((step, i) => {
+        setTimeout(() => {
+          step.classList.remove('opacity-30');
+          step.classList.add('opacity-100');
+        }, (i + 1) * 400);
+      });
+    });
+
+    // Cost calculator
+    function updateCost() {
+      const rps = parseInt(document.getElementById('rps-slider').value);
+      const fields = parseInt(document.getElementById('fields-slider').value);
+      const retention = parseInt(document.getElementById('retention-slider').value);
+
+      document.getElementById('rps-value').textContent = rps.toLocaleString();
+      document.getElementById('fields-value').textContent = fields;
+      document.getElementById('retention-value').textContent = retention;
+
+      // Rough estimation (bytes per event ~ fields * 40 bytes avg)
+      const bytesPerEvent = fields * 40;
+      const gbPerDay = (rps * 86400 * bytesPerEvent) / (1024 * 1024 * 1024);
+      const totalGB = gbPerDay * retention;
+
+      // Datadog: ~$1.70/GB ingested + $0.10/GB storage (rough)
+      const vendorCost = Math.round(gbPerDay * 30 * 1.70 + totalGB * 0.10);
+      // Loki self-hosted: ~$0.10/GB storage (S3) + compute (~$200-500 base)
+      const ossCost = Math.round(300 + totalGB * 0.023 + gbPerDay * 30 * 0.05);
+
+      const savings = vendorCost - ossCost;
+      const engineerMonths = (savings * 12 / 150000).toFixed(1);
+
+      document.getElementById('cost-vendor').textContent = '$' + vendorCost.toLocaleString();
+      document.getElementById('cost-oss').textContent = '$' + ossCost.toLocaleString();
+      document.getElementById('cost-savings').textContent = '$' + savings.toLocaleString() + '/mo';
+      document.getElementById('cost-engineers').textContent = engineerMonths;
+    }
+
+    document.getElementById('rps-slider').addEventListener('input', updateCost);
+    document.getElementById('fields-slider').addEventListener('input', updateCost);
+    document.getElementById('retention-slider').addEventListener('input', updateCost);
+    updateCost();
+
+    // Overall progress calculation
+    (function() {
+      var items = document.querySelectorAll('.validation-item');
+      var total = items.length;
+      var done = document.querySelectorAll('.validation-item.done').length;
+      var pct = total > 0 ? Math.round((done / total) * 100) : 0;
+      var barEl = document.getElementById('overall-progress-bar');
+      var pctEl = document.getElementById('overall-progress-pct');
+      if (barEl) barEl.style.width = pct + '%';
+      if (pctEl) pctEl.textContent = done + ' / ' + total + ' tasks';
+    })();
+  </script>
+</body>
+</html>
